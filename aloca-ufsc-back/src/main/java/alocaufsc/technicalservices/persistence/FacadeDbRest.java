@@ -5,130 +5,132 @@ import alocaufsc.domain.allocationsystem.AllocationStatus;
 import alocaufsc.domain.allocationsystem.Venue;
 import alocaufsc.domain.entities.User;
 import alocaufsc.domain.eventsystem.Event;
+import alocaufsc.domain.eventsystem.EventStatus;
 import alocaufsc.domain.notificationsystem.Notification;
-import org.springframework.stereotype.Repository;
+import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.stream.StreamSupport;
 
-@Repository
+@Component
 public class FacadeDbRest {
-    private final MockData mockData;
+    private final UserRepository userRepository;
+    private final EventRepository eventRepository;
+    private final AllocationRepository allocationRepository;
+    private final VenueRepository venueRepository;
+    private final NotificationRepository notificationRepository;
 
-    public FacadeDbRest(MockData mockData) {
-        this.mockData = mockData;
+    public FacadeDbRest(UserRepository u, EventRepository e, AllocationRepository a,
+                        NotificationRepository n, VenueRepository v) {
+        this.userRepository = u;
+        this.eventRepository = e;
+        this.allocationRepository = a;
+        this.venueRepository = v;
+        this.notificationRepository = n;
     }
 
-    public User save(User user) {
-        mockData.save(user);
+    public User saveUser(User user) {
+        userRepository.save(user);
         return user;
     }
 
-    public Venue save(Venue venue) {
-        if (venue.getId() == null || venue.getId().isEmpty()) {
-            venue.setId(UUID.randomUUID().toString());
-        }
-        mockData.save(venue);
-        return venue;
-    }
-
-    public Event saveEvent(Event event) {
-        mockData.save(event);
-        return event;
-    }
-
-    public void saveRefreshToken(String refreshToken, String email) {
-        mockData.saveRefreshToken(refreshToken, email);
-    }
-
-    public void saveAccessToken(String accessToken, String email) {
-        mockData.saveAccessToken(accessToken, email);
-    }
-
-    public List<Venue> findAllVenues() {
-        return mockData.findAllVenues();
+    public Optional<User> findUserById(String userId) {
+        return userRepository.findById(userId);
     }
 
     public Optional<User> findUserByEmail(String email) {
-        return mockData.findByEmail(email);
-    }
-
-    public boolean existsByEmail(String email) {
-        return mockData.existsByEmail(email);
-    }
-
-    public Optional<User> findUserbyAccessToken(String token) {
-        Optional<String> email = mockData.getEmailByAccessToken(token);
-        return email.map(this::findUserByEmail).orElse(null);
-    }
-
-    public Optional<User> findUserbyRefreshToken(String token) {
-        Optional<String> email = mockData.getEmailByRefreshToken(token);
-        return email.map(this::findUserByEmail).orElse(null);
+        return userRepository.findByEmail(email);
     }
 
     public List<User> findAllUsers() {
-        return mockData.findAllUsers();
+        return StreamSupport.stream(userRepository.findAll().spliterator(), false).toList();
+
+    }
+    public boolean existsByEmail(String email) {
+        return userRepository.existsByEmail(email);
     }
 
-    public void deleteVenueById(String id) {
-        mockData.deleteVenueById(id);
+    public Venue saveVenue(Venue venue) {
+        venueRepository.save(venue);
+        return venue;
     }
 
-    public Optional<Event> findEvent(String eventId) {
-        return mockData.findEventById(eventId);
+    public Optional<Venue> findVenueById (String venueId) {
+        return venueRepository.findById(venueId);
+
+    }
+    public List<Venue> findAvailableVenues(LocalDateTime start, LocalDateTime end) {
+        return venueRepository.findAvailableVenues(start, end);
     }
 
-    public List<Event> findEventsByCreator(User creator) {
-        return mockData.findEventsByCreatorId(creator.getId());
+    public boolean hasConflict(String venueId, LocalDateTime start, LocalDateTime end) {
+        return (venueRepository.hasConflict(venueId, start, end) != 0);
+    }
+    public List<Venue> findAllVenues() {
+        return StreamSupport.stream(venueRepository.findAll().spliterator(), false).toList();
     }
 
-    public Optional<Event> findEventByAllocationId(String allocationId) { return mockData.findEventByAllocationId(allocationId); }
-
-    public Optional<Venue> findVenue(String id) {
-        return mockData.findById(id);
+    public void deleteVenueById(String venueId) {
+        venueRepository.deleteById(venueId);
     }
 
+    public Event saveEvent(Event event) {
+        eventRepository.save(event);
+        return event;
+    }
+
+    public Optional<Event> findEventById(String eventId) {
+        return eventRepository.findById(eventId);
+    }
+
+    public Optional<Event> findEventByAllocationId(String allocationId) {
+        return eventRepository.findByAllocationRef(allocationId);
+    }
+
+    public List<Event> findEventsByStatus(EventStatus status) {
+        return StreamSupport.stream(eventRepository.findByStatus(status).spliterator(), false).toList();
+    }
+    public List<Event> findAllEvents() {
+        return StreamSupport.stream(eventRepository.findAll().spliterator(), false).toList();
+    }
+
+    public List<Event> findEventsByCreator(String creatorId) {
+        return eventRepository.findByCreatorRef(creatorId);
+    }
 
     public Notification saveNotification(Notification notification) {
-        mockData.save(notification);
+        notificationRepository.save(notification);
         return notification;
     }
 
-    public Optional<Notification> findNotification(String id) {
-        return mockData.findNotificationById(id);
+    public Optional<Notification> findNotificationById(String notificationId) {
+        return notificationRepository.findById(notificationId);
     }
 
-    public List<Notification> findNotificationsByRecipient(User recipient) {
-        return mockData.findNotificationsByRecipientId(recipient.getId());
+    public List<Notification> findNotificationsByRecipient(String recipientId) {
+        return notificationRepository.findByRecipientRef(recipientId);
     }
 
-    public void deleteNotification(String id) {
-        mockData.deleteNotificationById(id);
+    public void deleteNotification(String notificationId) {
+        notificationRepository.deleteById(notificationId);
     }
 
-    public List<Event> findAllEvents() {
-        return mockData.findAllEvents();
-    }
 
     public Allocation saveAllocation(Allocation allocation) {
-        mockData.save(allocation);
+        allocationRepository.save(allocation);
         return allocation;
     }
 
-    public Optional<Allocation> findAllocation(String id) {
-        return mockData.findAllocationById(id);
+    public Optional<Allocation> findAllocationById(String allocationId) {
+        return allocationRepository.findById(allocationId);
     }
 
     public List<Allocation> findAllocationsByStatus(AllocationStatus status) {
-        return mockData.findAllocationsByStatus(status);
+        return allocationRepository.findByStatus(status);
     }
 
-    public List<Allocation> findAllocationsByRequester(User requester) {
-        return mockData.findAllocationsByRequesterId(requester.getId());
-    }
-
-    public List<Venue> findAvailableVenues(LocalDateTime start, LocalDateTime end, String ignoreAllocationId) {
-        return mockData.findAvailableVenues(start, end, ignoreAllocationId);
+    public List<Allocation> findAllocationsByRequester(String requesterId) {
+        return allocationRepository.findByRequesterRef(requesterId);
     }
 }

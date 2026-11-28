@@ -29,14 +29,14 @@ public class EventController {
     @GetMapping("/me")
     public List<EventResponse> getMyEvents(@AuthenticationPrincipal User user) {
         return eventService.getEventsByCreator(user).stream()
-                .map(event -> EventResponse.from(event))
+                .map(eventDetails -> EventResponse.from(eventDetails))
                 .toList();
     }
 
     @GetMapping("/{id}")
     public EventResponse getEvent(@AuthenticationPrincipal User user, @PathVariable String id) {
-        Event event = eventService.getEvent(user, id);
-        return EventResponse.from(event);
+        EventDetails eventDetails = eventService.getEvent(user, id);
+        return EventResponse.from(eventDetails);
     }
 
     @GetMapping("/status/{status}")
@@ -48,33 +48,33 @@ public class EventController {
 
     @PostMapping
     public ResponseEntity<EventResponse> createEvent(@AuthenticationPrincipal User user, @RequestBody EventRequest request) {
-        Event event = eventService.createEvent(user, toInfoEvent(request));
-        EventResponse response = EventResponse.from(event);
+        EventDetails eventDetails = eventService.createEvent(user, toInfoEvent(request));
+        EventResponse response = EventResponse.from(eventDetails);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
     }
 
     @PutMapping("/{id}")
     public EventResponse editEvent(@AuthenticationPrincipal User user, @PathVariable String id, @RequestBody EventRequest request) {
-        Event event = eventService.editEvent(user, id, toInfoEvent(request));
-        return EventResponse.from(event);
+        EventDetails eventDetails = eventService.editEvent(user, id, toInfoEvent(request));
+        return EventResponse.from(eventDetails);
     }
 
     @PatchMapping("/{id}/cancel")
     public EventResponse cancelEvent(@AuthenticationPrincipal User user, @PathVariable String id) {
-        Event event = eventService.cancelEvent(user, id);
-        return EventResponse.from(event);
+        EventDetails eventDetails = eventService.cancelEvent(user, id);
+        return EventResponse.from(eventDetails);
     }
 
     @PatchMapping("/{id}/suspend")
     public EventResponse suspendEvent(@AuthenticationPrincipal User user, @PathVariable String id) {
-        Event event = eventService.suspendEvent(user, id);
-        return EventResponse.from(event);
+        EventDetails eventDetails = eventService.suspendEvent(user, id);
+        return EventResponse.from(eventDetails);
     }
 
     @PatchMapping("/{id}/reactivate")
     public EventResponse reactivateEvent(@AuthenticationPrincipal User user, @PathVariable String id) {
-        Event event = eventService.reactivateEvent(user, id);
-        return EventResponse.from(event);
+        EventDetails eventDetails = eventService.reactivateEvent(user, id);
+        return EventResponse.from(eventDetails);
     }
 
     @GetMapping("/eligible-events")

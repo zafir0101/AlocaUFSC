@@ -4,9 +4,11 @@ import alocaufsc.domain.entities.User;
 import alocaufsc.entrypoint.DTO.*;
 import alocaufsc.technicalservices.persistence.FacadeDbRest;
 import alocaufsc.technicalservices.security.JwtService;
+import io.jsonwebtoken.ExpiredJwtException;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.web.server.authentication.InvalidateLeastUsedServerMaximumSessionsExceededHandler;
 import org.springframework.stereotype.Service;
+
+import java.util.NoSuchElementException;
 
 import static alocaufsc.domain.mappers.UserMapper.toEntity;
 
@@ -30,7 +32,7 @@ public class AuthService {
 
         User user = toEntity(userDto);
         user.setPassword(passwordEncoder.encode(user.getPassword()));
-        facadeDbRest.save(user);
+        facadeDbRest.saveUser(user);
 
         return generateTokens(user);
     }
@@ -47,14 +49,10 @@ public class AuthService {
     }
 
     public AuthResponse getNewAccessToken(RefreshTokenRequest request) throws IllegalArgumentException {
-        if (request.refreshToken().isBlank() || !jwtService.isTokenValid(request.refreshToken()))
-            throw new IllegalArgumentException("Refresh Token Expirado");
+        String email = jwtService.extractSubject(request.refreshToken());
+        String accessToken = jwtService.generateToken(email, false);
 
-        User user = facadeDbRest.findUserbyRefreshToken(request.refreshToken())
-                .orElseThrow(() -> new IllegalArgumentException("Usuário não encontrado ou refresh token inválido."));
-
-        String accessToken = jwtService.generateToken(user.getEmail(), false);
-        facadeDbRest.saveAccessToken(accessToken, user.getEmail());
+        User user = facadeDbRest.findUserByEmail(email).orElseThrow(() -> new NoSuchElementException("Email não cadastrado."));
 
         return new AuthResponse(
                 accessToken,
@@ -67,9 +65,6 @@ public class AuthService {
     private AuthResponse generateTokens(User user) {
         String accessToken = jwtService.generateToken(user.getEmail(), false);
         String refreshToken = jwtService.generateToken(user.getEmail(), true);
-
-        facadeDbRest.saveAccessToken(accessToken, user.getEmail());
-        facadeDbRest.saveRefreshToken(refreshToken, user.getEmail());
 
         return new AuthResponse(
                 accessToken,

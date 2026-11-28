@@ -1,10 +1,14 @@
 package alocaufsc.entrypoint.DTO;
 
+import alocaufsc.domain.allocationsystem.Allocation;
 import alocaufsc.domain.allocationsystem.AllocationStatus;
+import alocaufsc.domain.entities.User;
 import alocaufsc.domain.eventsystem.Event;
-import alocaufsc.domain.eventsystem.EventStatus;
+import alocaufsc.domain.eventsystem.EventDetails;
+import alocaufsc.technicalservices.persistence.FacadeDbRest;
 
 import java.time.LocalDateTime;
+import java.util.NoSuchElementException;
 
 public record EventResponse(
         // Event Information
@@ -20,20 +24,17 @@ public record EventResponse(
         String venueName,
         String requesterName
 ) {
-    public static EventResponse from(Event event) {
+    public static EventResponse from(EventDetails d) {
+        Event e = d.event();
+        Allocation a = d.allocation();
         return new EventResponse(
-                event.getId(),
-                event.getTitle(),
-                event.getDescription(),
-                event.getPeriod().start(),
-                event.getPeriod().end(),
-                event.getCreator().getFullName(),
-                event.getStatus().name(),
-                event.getAllocation() != null ? event.getAllocation().getId() : null,
-                event.getAllocation() != null && event.getAllocation().getStatus() != AllocationStatus.REJECTED
-                        ? event.getAllocation().getVenue().getName()
-                        : null,
-                event.getAllocation() != null ? event.getAllocation().getRequester().getFullName() : null
+                e.getId(), e.getTitle(), e.getDescription(),
+                e.getPeriod().start(), e.getPeriod().end(),
+                d.creator().getFullName(),
+                e.getStatus().name(),
+                a != null ? a.getId() : null,
+                d.hasVenue() ? d.venue().getName() : null,
+                d.requester() != null ? d.requester().getFullName() : null
         );
     }
 }

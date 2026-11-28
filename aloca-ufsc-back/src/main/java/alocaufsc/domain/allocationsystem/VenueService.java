@@ -47,7 +47,7 @@ public class VenueService {
     }
 
     public Venue getVenue(String id) {
-        return facadeDbRest.findVenue(id)
+        return facadeDbRest.findVenueById(id)
                 .orElseThrow(() -> new NoSuchElementException("Espaço não encontrado."));
     }
 
@@ -58,7 +58,7 @@ public class VenueService {
         Venue venue = new Venue(UUID.randomUUID().toString(), info.code().trim(), info.name().trim(),
                 info.center().trim().toUpperCase(), info.building().trim(), info.capacity(), info.description(),
                 info.allowedRoles());
-        Venue saved = facadeDbRest.save(venue);
+        Venue saved = facadeDbRest.saveVenue(venue);
 
         notificationService.notifyRoles(saved.getAllowedRoles(), NotificationType.NEW_VENUE,
                 "Novo espaço disponível: " + saved.getName() + " (" + saved.getLocation() + ").", null);
@@ -77,7 +77,7 @@ public class VenueService {
         venue.setCapacity(info.capacity());
         venue.setDescription(info.description());
         venue.setAllowedRoles(info.allowedRoles());
-        return facadeDbRest.save(venue);
+        return facadeDbRest.saveVenue(venue);
     }
 
     public void deleteVenue(User admin, String id) {

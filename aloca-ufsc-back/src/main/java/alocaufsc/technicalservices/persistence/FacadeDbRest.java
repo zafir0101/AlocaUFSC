@@ -6,7 +6,11 @@ import alocaufsc.domain.allocationsystem.Venue;
 import alocaufsc.domain.entities.User;
 import alocaufsc.domain.eventsystem.Event;
 import alocaufsc.domain.eventsystem.EventStatus;
+import alocaufsc.domain.eventsystem.Registration;
 import alocaufsc.domain.notificationsystem.Notification;
+import alocaufsc.domain.socialsystem.Message;
+import alocaufsc.domain.socialsystem.Publication;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.time.LocalDateTime;
@@ -20,14 +24,29 @@ public class FacadeDbRest {
     private final AllocationRepository allocationRepository;
     private final VenueRepository venueRepository;
     private final NotificationRepository notificationRepository;
+    private final PublicationRepository publicationRepository;
+    private final RegistrationRepository registrationRepository;
+    private final MessageRepository messageRepository;
+
+    /** Chave simétrica do pgcrypto para o conteúdo das mensagens (ver application.properties). */
+    private final String messageEncryptionKey;
 
     public FacadeDbRest(UserRepository u, EventRepository e, AllocationRepository a,
-                        NotificationRepository n, VenueRepository v) {
+                        NotificationRepository n, VenueRepository v,
+                        PublicationRepository p, RegistrationRepository r, MessageRepository m,
+                        @Value("${aloca.security.message-encryption-key}") String messageEncryptionKey) {
         this.userRepository = u;
         this.eventRepository = e;
         this.allocationRepository = a;
         this.venueRepository = v;
         this.notificationRepository = n;
+        this.publicationRepository = p;
+        this.registrationRepository = r;
+        this.messageRepository = m;
+        if (messageEncryptionKey == null || messageEncryptionKey.isBlank()) {
+            throw new IllegalStateException("Defina a propriedade aloca.security.message-encryption-key.");
+        }
+        this.messageEncryptionKey = messageEncryptionKey;
     }
 
     public User saveUser(User user) {
@@ -132,5 +151,71 @@ public class FacadeDbRest {
 
     public List<Allocation> findAllocationsByRequester(String requesterId) {
         return allocationRepository.findByRequesterRef(requesterId);
+    }
+
+    public Publication savePublication(Publication publication) {
+        publicationRepository.save(publication);
+        return publication;
+    }
+
+    public Optional<Publication> findPublicationByEventId(String eventId) {
+        return publicationRepository.findByEventRef(eventId);
+    }
+
+    public List<Publication> findAllPublications() {
+        return StreamSupport.stream(publicationRepository.findAll().spliterator(), false).toList();
+    }
+
+    public Registration saveRegistration(Registration registration) {
+        registrationRepository.save(registration);
+        return registration;
+    }
+
+    public Optional<Registration> findRegistration(String eventId, String userId) {
+        return registrationRepository.findByEventRefAndUserRef(eventId, userId);
+    }
+
+    public List<Registration> findRegistrationsByUser(String userId) {
+        return registrationRepository.findByUserRef(userId);
+    }
+
+    public long countRegistrationsByEvent(String eventId) {
+        return registrationRepository.countByEventRef(eventId);
+    }
+
+    public void deleteRegistration(String registrationId) {
+        registrationRepository.deleteById(registrationId);
+    }
+
+    /**
+     * Mensagens novas são inseridas cifradas; nas existentes, só a confirmação de leitura
+     * pode mudar (o conteúdo é imutável).
+     */
+    public Message saveMessage(Message message) {
+        if (message.isNew()) {
+            messageRepository.insertEncrypted(message.getId(), message.getEventRef().getId(),
+                    message.getSenderRef().getId(), message.getRecipientRef().getId(), message.getContent(),
+                    message.getSentAt(), message.isRead(), messageEncryptionKey);
+            message.markAsOld();
+        } else {
+            messageRepository.updateReadStatus(message.getId(), message.isRead());
+        }
+        return message;
+    }
+
+    public Optional<Message> findMessageById(String messageId) {
+        return messageRepository.findDecryptedById(messageId, messageEncryptionKey);
+    }
+
+    public List<Message> findMessagesByParticipant(String userId) {
+        return messageRepository.findDecryptedByParticipant(userId, messageEncryptionKey);
+    }
+
+    public List<Message> findConversation(String eventId, String userId, String otherUserId) {
+        return messageRepository.findDecryptedConversation(eventId, userId, otherUserId, messageEncryptionKey);
+    }
+
+    public long countUnreadMessages(String userId) {
+        return messageRepository.countUnreadByRecipient(userId);
     }
 }

@@ -3,8 +3,10 @@ package alocaufsc.entrypoint;
 import alocaufsc.domain.Period;
 import alocaufsc.domain.entities.User;
 import alocaufsc.domain.eventsystem.*;
+import alocaufsc.domain.mappers.RegistrationMapper;
 import alocaufsc.entrypoint.DTO.EventRequest;
 import alocaufsc.entrypoint.DTO.EventResponse;
+import alocaufsc.entrypoint.DTO.RegistrationResponse;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -21,9 +23,11 @@ import java.util.NoSuchElementException;
 public class EventController {
 
     private final EventService eventService;
+    private final RegistrationMapper registrationMapper;
 
-    public EventController(EventService eventService) {
+    public EventController(EventService eventService, RegistrationMapper registrationMapper) {
         this.eventService = eventService;
+        this.registrationMapper = registrationMapper;
     }
 
     @GetMapping("/me")
@@ -80,6 +84,25 @@ public class EventController {
     @GetMapping("/eligible-events")
     public List<EventResponse> eligibleEvents(@AuthenticationPrincipal User user) {
         return (eventService.getEligibleEvents(user).stream().map(EventResponse::from).toList());
+    }
+
+    // ------------------------------------------------------------ Inscrições
+
+    @GetMapping("/registrations")
+    public List<RegistrationResponse> myRegistrations(@AuthenticationPrincipal User user) {
+        return registrationMapper.toResponseList(eventService.getMyRegistrations(user));
+    }
+
+    @PostMapping("/{id}/registration")
+    public ResponseEntity<RegistrationResponse> register(@AuthenticationPrincipal User user, @PathVariable String id) {
+        RegistrationResponse response = registrationMapper.toResponse(eventService.register(user, id));
+        return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    @DeleteMapping("/{id}/registration")
+    public ResponseEntity<Void> unregister(@AuthenticationPrincipal User user, @PathVariable String id) {
+        eventService.unregister(user, id);
+        return ResponseEntity.noContent().build();
     }
 
     private EventInfo toInfoEvent(EventRequest request) {

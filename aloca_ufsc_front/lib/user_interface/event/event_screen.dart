@@ -3,8 +3,13 @@ import 'package:flutter/material.dart';
 import 'event_detail_screen.dart';
 import 'event_form_screen.dart';
 import '../../models/event_model.dart';
+import '../../models/registration_model.dart';
+import '../../shell.dart';
 import '../../theme.dart';
 import '../../main.dart';
+import '../social/social_actions.dart';
+
+const int _homeTabIndex = 1;
 
 class EventScreen extends StatefulWidget {
   const EventScreen({super.key});
@@ -15,6 +20,8 @@ class EventScreen extends StatefulWidget {
 
 class _EventScreenState extends State<EventScreen> {
   List<Event> _events = [];
+  List<Registration> _registrations = [];
+  final Set<String> _unregistering = {};
   bool _loading = true;
   String? _error;
 
@@ -32,13 +39,17 @@ class _EventScreenState extends State<EventScreen> {
 
     try {
       final result = await appState.fetchMyEvents();
+      final registrations = result.isError ? null : await appState.fetchMyRegistrations();
       if (!mounted) return;
-      
+
       setState(() {
         if (result.isError) {
           _error = result.error.toString().replaceFirst('Exception: ', '');
+        } else if (registrations!.isError) {
+          _error = 'Não foi possível carregar suas inscrições.';
         } else {
           _events = result.data ?? [];
+          _registrations = registrations.data ?? [];
         }
         _loading = false;
       });
@@ -65,16 +76,36 @@ class _EventScreenState extends State<EventScreen> {
     _loadEvents();
   }
 
+  Future<void> _unregister(Registration r) async {
+    setState(() => _unregistering.add(r.eventId));
+    final removed = await confirmAndUnregister(context, eventId: r.eventId, eventTitle: r.event.title);
+    if (!mounted) return;
+    setState(() {
+      _unregistering.remove(r.eventId);
+      if (removed) _registrations = _registrations.where((x) => x.id != r.id).toList();
+    });
+  }
+
+  void _openOrganizerChat(Registration r) {
+    openChat(
+      context,
+      eventId: r.eventId,
+      eventTitle: r.event.title,
+      otherUserId: r.organizerId,
+      otherUserName: r.event.creatorName ?? 'Organizador',
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final hasEvents = !_loading && _error == null && _events.isNotEmpty;
+    final hasEvents = !_loading && _error == null && (_events.isNotEmpty || _registrations.isNotEmpty);
 
     final upcoming = _events.where((e) => !e.isFinished && !e.isSuspended).toList();
     final suspended = _events.where((e) => e.isSuspended).toList();
     final finished = _events.where((e) => e.isFinished).toList()..sort((a, b) => b.start.compareTo(a.start));
 
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         appBar: AppBar(
           title: const Text(
@@ -95,6 +126,8 @@ class _EventScreenState extends State<EventScreen> {
           ],
           bottom: hasEvents
               ? TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             labelColor: AppColors.mainBlue,
             indicatorColor: AppColors.mainBlue,
             unselectedLabelColor: AppColors.textSecondary,
@@ -102,6 +135,7 @@ class _EventScreenState extends State<EventScreen> {
               Tab(text: 'Próximos (${upcoming.length})'),
               Tab(text: 'Suspensos (${suspended.length})'),
               Tab(text: 'Finalizados (${finished.length})'),
+              Tab(text: 'Inscrições (${_registrations.length})'),
             ],
           )
               : null,
@@ -112,6 +146,7 @@ class _EventScreenState extends State<EventScreen> {
             _buildEventList(upcoming, emptyMessage: 'Nenhum evento próximo.', showCreateButton: true),
             _buildEventList(suspended, emptyMessage: 'Nenhum evento suspenso.'),
             _buildEventList(finished, emptyMessage: 'Nenhum evento finalizado.'),
+            _buildRegistrationList(),
           ],
         )
             : _buildBody(),
@@ -174,13 +209,69 @@ class _EventScreenState extends State<EventScreen> {
       ),
     );
   }
+
+  Widget _buildRegistrationList() {
+    if (_registrations.isEmpty) {
+      return RefreshIndicator(
+        onRefresh: _loadEvents,
+        child: ListView(
+          children: [
+            const SizedBox(height: 120),
+            _EmptyState(
+              message: 'Você ainda não se inscreveu em nenhum evento.',
+              actionLabel: 'Explorar o feed',
+              actionIcon: Icons.dynamic_feed_outlined,
+              onCreate: () => RootShell.of(context).switchTab(_homeTabIndex),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: _loadEvents,
+      child: ListView(
+        padding: EdgeInsets.fromLTRB(16, 8, 16, 8 + MediaQuery.paddingOf(context).bottom),
+        children: [
+          for (final r in _registrations)
+            _EventCard(
+              event: r.event,
+              footer: Row(
+                children: [
+                  TextButton.icon(
+                    onPressed: () => _openOrganizerChat(r),
+                    icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                    label: const Text('Organizador'),
+                    style: TextButton.styleFrom(foregroundColor: AppColors.textSecondary),
+                  ),
+                  const Spacer(),
+                  TextButton.icon(
+                    onPressed: _unregistering.contains(r.eventId) ? null : () => _unregister(r),
+                    icon: const Icon(Icons.event_busy, size: 18),
+                    label: const Text('Remover inscrição'),
+                    style: TextButton.styleFrom(foregroundColor: Colors.red.shade700),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class _EmptyState extends StatelessWidget {
   final String message;
   final VoidCallback? onCreate;
+  final String actionLabel;
+  final IconData actionIcon;
 
-  const _EmptyState({required this.message, this.onCreate});
+  const _EmptyState({
+    required this.message,
+    this.onCreate,
+    this.actionLabel = 'Criar evento',
+    this.actionIcon = Icons.add,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -201,8 +292,8 @@ class _EmptyState extends StatelessWidget {
               const SizedBox(height: 24),
               ElevatedButton.icon(
                 onPressed: onCreate,
-                icon: const Icon(Icons.add),
-                label: const Text('Criar evento'),
+                icon: Icon(actionIcon),
+                label: Text(actionLabel),
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.mainBlue,
                   foregroundColor: Colors.white,
@@ -222,9 +313,12 @@ class _EmptyState extends StatelessWidget {
 
 class _EventCard extends StatelessWidget {
   final Event event;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
-  const _EventCard({required this.event, required this.onTap});
+  /// Ações extras exibidas no rodapé do cartão (ex.: remover inscrição).
+  final Widget? footer;
+
+  const _EventCard({required this.event, this.onTap, this.footer});
 
   @override
   Widget build(BuildContext context) {
@@ -275,6 +369,14 @@ class _EventCard extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(color: AppColors.textSecondary),
                   ),
+                ],
+                if (event.creatorName != null && footer != null) ...[
+                  const SizedBox(height: 4),
+                  _InfoRow(icon: Icons.person_outline, text: event.creatorName!),
+                ],
+                if (footer != null) ...[
+                  const SizedBox(height: 4),
+                  footer!,
                 ],
               ],
             ),

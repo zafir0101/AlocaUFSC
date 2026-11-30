@@ -53,6 +53,7 @@ class Event {
             description: json['description'] ?? '',
             start: DateTime.parse(json['start']),
             end: DateTime.parse(json['end']),
+            creatorName: json['creatorName'],
             status: _parseEventStatus(json['status']),
             allocationId: json['allocationId'],
             venueName: json['venueName'] ?? json['venue']?['name'],

@@ -6,13 +6,17 @@ import 'api/event_service.dart' as eventService;
 import 'api/auth_service.dart' as authService;
 import 'api/notification_service.dart' as notificationService;
 import 'api/allocation_service.dart' as allocationService;
+import 'api/social_service.dart' as socialService;
 
 import 'models/api_model.dart';
 import 'models/event_model.dart';
 import 'models/auth_model.dart';
 import 'models/venue_model.dart';
 import 'models/notification_model.dart';
-import 'models/allocation_model.dart'; 
+import 'models/allocation_model.dart';
+import 'models/publication_model.dart';
+import 'models/message_model.dart';
+import 'models/registration_model.dart';
 
 
 typedef AccessToken = String;
@@ -233,5 +237,51 @@ class AppState {
 
     ApiRequest<Allocation> rejectAllocation(String id, String reason) async {
         return _withAccessToken((accessToken) => allocationService.rejectAllocation(id, reason, accessToken));
+    }
+
+    // ---------------------------------------------------------- Rede social
+
+    ApiRequest<List<Publication>> fetchFeed({String? query}) async {
+        return _withAccessToken((accessToken) => socialService.fetchFeed(query, accessToken));
+    }
+
+    ApiRequest<Publication> createPublication(PublicationRequest request) async {
+        return _withAccessToken((accessToken) => socialService.createPublication(request, accessToken));
+    }
+
+    ApiRequest<List<Event>> fetchPublishableEvents() async {
+        return _withAccessToken((accessToken) => socialService.fetchPublishableEvents(accessToken));
+    }
+
+    ApiRequest<Registration> registerInEvent(String eventId) async {
+        return _withAccessToken((accessToken) => socialService.registerInEvent(eventId, accessToken));
+    }
+
+    ApiRequest<void> unregisterFromEvent(String eventId) async {
+        return _withAccessToken((accessToken) => socialService.unregisterFromEvent(eventId, accessToken));
+    }
+
+    ApiRequest<List<Registration>> fetchMyRegistrations() async {
+        return _withAccessToken((accessToken) => socialService.fetchMyRegistrations(accessToken));
+    }
+
+    ApiRequest<List<Conversation>> fetchConversations() async {
+        return _withAccessToken((accessToken) => socialService.fetchConversations(accessToken));
+    }
+
+    ApiRequest<List<Message>> fetchConversation(String eventId, String otherUserId) async {
+        return _withAccessToken((accessToken) => socialService.fetchConversation(eventId, otherUserId, accessToken));
+    }
+
+    ApiRequest<void> markConversationAsRead(String eventId, String otherUserId) async {
+        return _withAccessToken((accessToken) => socialService.markConversationAsRead(eventId, otherUserId, accessToken));
+    }
+
+    ApiRequest<Message> sendMessage(String eventId, String recipientId, String content) async {
+        return _withAccessToken((accessToken) => socialService.sendMessage(eventId, recipientId, content, accessToken));
+    }
+
+    ApiRequest<int> fetchUnreadMessagesCount() async {
+        return _withAccessToken((accessToken) => socialService.fetchUnreadMessagesCount(accessToken));
     }
 }

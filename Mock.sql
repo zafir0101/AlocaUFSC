@@ -315,3 +315,49 @@ INSERT INTO EVENTS (id, title, description, status, allocation_id, creator_id, p
  'ACTIVE', '22222222-0000-4000-8000-000000000026', '00000000-0000-4000-8000-000000000010',
  (CURRENT_DATE - 30) + TIME '09:00', (CURRENT_DATE - 30) + TIME '17:00')
 ON CONFLICT (id) DO NOTHING;
+
+
+-- ---------------------------------------------------------------------
+-- REDE SOCIAL: PUBLICAÇÕES
+-- Apenas eventos ACTIVE (alocação aprovada) e futuros; no máximo uma por evento.
+-- ---------------------------------------------------------------------
+INSERT INTO PUBLICATIONS (id, event_id, title, description, photo_url, created_at) VALUES
+('44444444-0000-4000-8000-000000000001', '33333333-0000-4000-8000-000000000001',
+ 'Semana de Engenharia de Software: inscrições abertas!',
+ 'Um dia inteiro de palestras e mesas-redondas no Auditório do CTC. Traga suas dúvidas!',
+ NULL, now() - interval '2 days'),
+('44444444-0000-4000-8000-000000000002', '33333333-0000-4000-8000-000000000002',
+ 'Workshop prático de Docker e Kubernetes',
+ 'Vagas limitadas ao laboratório. Leve seu notebook com Docker instalado.',
+ NULL, now() - interval '1 day'),
+('44444444-0000-4000-8000-000000000003', '33333333-0000-4000-8000-000000000009',
+ 'Congresso de Automação Industrial 2026',
+ 'Três dias de palestras, minicursos e exposição de empresas parceiras.',
+ NULL, now() - interval '3 days'),
+('44444444-0000-4000-8000-000000000004', '33333333-0000-4000-8000-000000000018',
+ 'Venha observar o céu com a gente',
+ 'Observação guiada com telescópios e palestra sobre as constelações da estação.',
+ NULL, now() - interval '5 hours'),
+('44444444-0000-4000-8000-000000000005', '33333333-0000-4000-8000-000000000025',
+ 'Hackathon CACOMP: monte seu time!',
+ 'Maratona de programação de um dia com premiação para os três primeiros lugares.',
+ NULL, now() - interval '30 minutes')
+ON CONFLICT (id) DO NOTHING;
+
+
+-- ---------------------------------------------------------------------
+-- REDE SOCIAL: INSCRIÇÕES
+-- (mensagens não são semeadas: o conteúdo depende da chave do pgcrypto
+--  configurada em aloca.security.message-encryption-key)
+-- ---------------------------------------------------------------------
+INSERT INTO REGISTRATIONS (id, event_id, user_id, registered_at) VALUES
+-- João Souza
+('55555555-0000-4000-8000-000000000001', '33333333-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000006', now() - interval '1 day'),
+('55555555-0000-4000-8000-000000000002', '33333333-0000-4000-8000-000000000025', '00000000-0000-4000-8000-000000000006', now() - interval '20 minutes'),
+-- Larissa Mendes
+('55555555-0000-4000-8000-000000000003', '33333333-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000007', now() - interval '1 day'),
+('55555555-0000-4000-8000-000000000004', '33333333-0000-4000-8000-000000000009', '00000000-0000-4000-8000-000000000007', now() - interval '2 days'),
+-- Pedro Henrique
+('55555555-0000-4000-8000-000000000005', '33333333-0000-4000-8000-000000000018', '00000000-0000-4000-8000-000000000008', now() - interval '3 hours'),
+('55555555-0000-4000-8000-000000000006', '33333333-0000-4000-8000-000000000025', '00000000-0000-4000-8000-000000000008', now() - interval '10 minutes')
+ON CONFLICT (id) DO NOTHING;

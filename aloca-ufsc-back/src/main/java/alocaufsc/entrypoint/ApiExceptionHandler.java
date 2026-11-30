@@ -35,6 +35,12 @@ public class ApiExceptionHandler {
         return ResponseEntity.badRequest().body(Map.of("mensagem", e.getMessage()));
     }
 
+    /** Operação incompatível com o estado atual (ex.: inscrição duplicada, evento já publicado). */
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<Map<String, String>> handleConflict(IllegalStateException e) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("mensagem", e.getMessage()));
+    }
+
     @ExceptionHandler(NoSuchElementException.class)
     public ResponseEntity<Map<String, String>> handleNotFound(NoSuchElementException e) {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("mensagem", e.getMessage()));

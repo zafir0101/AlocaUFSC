@@ -1,4 +1,5 @@
 CREATE EXTENSION IF NOT EXISTS citext;
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 CREATE TABLE USERS (
     id varchar(36),
@@ -68,8 +69,61 @@ CREATE TABLE NOTIFICATIONS (
     FOREIGN KEY (event_id) REFERENCES EVENTS(id)
 );
 
+-- ---------------------------------------------------------------------
+-- REDE SOCIAL
+-- As tabelas abaixo usam IF NOT EXISTS para poderem ser aplicadas
+-- em um banco já existente (rode a partir do CREATE EXTENSION pgcrypto).
+-- ---------------------------------------------------------------------
+
+-- Cada evento tem no máximo uma publicação (UNIQUE em event_id).
+CREATE TABLE IF NOT EXISTS PUBLICATIONS (
+    id varchar(36),
+    event_id varchar(36) NOT NULL UNIQUE,
+    title varchar NOT NULL,
+    description varchar,
+    photo_url varchar,
+    created_at timestamp NOT NULL,
+    PRIMARY KEY (id),
+    FOREIGN KEY (event_id) REFERENCES EVENTS(id)
+);
+
+-- Um usuário se inscreve no máximo uma vez em cada evento.
+CREATE TABLE IF NOT EXISTS REGISTRATIONS (
+    id varchar(36),
+    event_id varchar(36) NOT NULL,
+    user_id varchar(36) NOT NULL,
+    registered_at timestamp NOT NULL,
+    PRIMARY KEY (id),
+    FOREIGN KEY (event_id) REFERENCES EVENTS(id),
+    FOREIGN KEY (user_id) REFERENCES USERS(id),
+    UNIQUE (event_id, user_id)
+);
+
+-- O conteúdo é gravado cifrado com pgp_sym_encrypt (pgcrypto), por isso bytea.
+-- A cifragem/decifragem acontece no MessageRepository; o domínio só vê texto puro.
+CREATE TABLE IF NOT EXISTS MESSAGES (
+    id varchar(36),
+    event_id varchar(36) NOT NULL,
+    sender_id varchar(36) NOT NULL,
+    recipient_id varchar(36) NOT NULL,
+    content bytea NOT NULL,
+    sent_at timestamp NOT NULL,
+    is_read boolean NOT NULL,
+    PRIMARY KEY (id),
+    FOREIGN KEY (event_id) REFERENCES EVENTS(id),
+    FOREIGN KEY (sender_id) REFERENCES USERS(id),
+    FOREIGN KEY (recipient_id) REFERENCES USERS(id),
+    CHECK (sender_id <> recipient_id)
+);
+
 CREATE INDEX IF NOT EXISTS idx_users ON USERS (id);
 CREATE INDEX IF NOT EXISTS idx_events ON EVENTS (id);
 CREATE INDEX IF NOT EXISTS idx_allocations ON ALLOCATIONS (id);
 CREATE INDEX IF NOT EXISTS idx_notifications ON NOTIFICATIONS (id);
 CREATE INDEX IF NOT EXISTS idx_venues ON VENUES (id);
+CREATE INDEX IF NOT EXISTS idx_publications ON PUBLICATIONS (id);
+CREATE INDEX IF NOT EXISTS idx_registrations ON REGISTRATIONS (id);
+CREATE INDEX IF NOT EXISTS idx_registrations_user ON REGISTRATIONS (user_id);
+CREATE INDEX IF NOT EXISTS idx_messages ON MESSAGES (id);
+CREATE INDEX IF NOT EXISTS idx_messages_sender ON MESSAGES (sender_id);
+CREATE INDEX IF NOT EXISTS idx_messages_recipient ON MESSAGES (recipient_id);

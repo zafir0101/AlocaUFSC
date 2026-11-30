@@ -11,6 +11,7 @@ import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.UUID;
 
 @Service
@@ -151,6 +152,59 @@ public class EventService {
                 .filter(Event::isAllocatable)
                 .map((Event e) -> toDetails(e))
                 .toList();
+    }
+
+    // ------------------------------------------------------------------
+    // Inscrições
+    // ------------------------------------------------------------------
+
+    public synchronized RegistrationDetails register(User u, String eventId) {
+        ensureUser(u);
+        Event event = facadeDbRest.findEventById(eventId)
+                .orElseThrow(() -> new NoSuchElementException("Evento não encontrado."));
+        if (event.isCreatedBy(u)) {
+            throw new IllegalArgumentException("O organizador não pode se inscrever no próprio evento.");
+        }
+        if (event.getStatus() != EventStatus.ACTIVE) {
+            throw new IllegalStateException("Este evento não está aberto para inscrições.");
+        }
+        ensureNotEnded(event, "Não é possível se inscrever em um evento que já terminou.");
+        if (facadeDbRest.findRegistration(eventId, u.getId()).isPresent()) {
+            throw new IllegalStateException("Você já está inscrito neste evento.");
+        }
+
+        Registration registration = new Registration(UUID.randomUUID().toString(), AggregateReference.to(eventId),
+                AggregateReference.to(u.getId()), LocalDateTime.now());
+        facadeDbRest.saveRegistration(registration);
+        return new RegistrationDetails(registration, toDetails(event));
+    }
+
+    public synchronized void unregister(User u, String eventId) {
+        ensureUser(u);
+        Registration registration = facadeDbRest.findRegistration(eventId, u.getId())
+                .orElseThrow(() -> new NoSuchElementException("Você não está inscrito neste evento."));
+        if (!registration.belongsTo(u)) {
+            throw new SecurityException("Você só pode remover a sua própria inscrição.");
+        }
+        facadeDbRest.deleteRegistration(registration.getId());
+    }
+
+    public List<RegistrationDetails> getMyRegistrations(User u) {
+        ensureUser(u);
+        return facadeDbRest.findRegistrationsByUser(u.getId()).stream()
+                .map(r -> facadeDbRest.findEventById(r.getEventRef().getId())
+                        .map(e -> new RegistrationDetails(r, toDetails(e))))
+                .flatMap(Optional::stream)
+                .sorted(Comparator.comparing((RegistrationDetails d) -> d.event().event().getPeriod().start()))
+                .toList();
+    }
+
+    public boolean isRegistered(User u, String eventId) {
+        return u != null && facadeDbRest.findRegistration(eventId, u.getId()).isPresent();
+    }
+
+    public long countRegistrations(String eventId) {
+        return facadeDbRest.countRegistrationsByEvent(eventId);
     }
 
     private Event getOwnedEvent(User u, String eventId) {

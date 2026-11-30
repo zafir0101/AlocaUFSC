@@ -17,7 +17,6 @@ public class NotificationController {
 
     private final NotificationService notificationService;
 
-    // Injeção de dependência via construtor
     public NotificationController(NotificationService notificationService) {
         this.notificationService = notificationService;
     }

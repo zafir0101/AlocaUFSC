@@ -1,19 +1,33 @@
 package alocaufsc.domain.allocationsystem;
 
+import alocaufsc.domain.MarkableAsOld;
 import alocaufsc.domain.entities.Entity;
+import org.springframework.data.annotation.Id;
+import org.springframework.data.annotation.Transient;
+import org.springframework.data.domain.Persistable;
+import org.springframework.data.relational.core.mapping.Column;
+import org.springframework.data.relational.core.mapping.Table;
 
 import java.util.EnumSet;
 import java.util.Set;
 
-public class Venue {
+@Table("venues")
+public class Venue implements Persistable<String>, MarkableAsOld {
+    @Transient
+    private boolean isNew = true;
+
+    @Id
     private String id;
+
+    @Column("allowed_entities_mask")
+    private Set<Entity> allowedRoles = EnumSet.noneOf(Entity.class);
+
     private String code;
     private String name;
     private String center;
     private String building;
     private int capacity;
     private String description;
-    private Set<Entity> allowedRoles = EnumSet.noneOf(Entity.class);
 
     public Venue() {}
 
@@ -35,6 +49,16 @@ public class Venue {
 
     public String getLocation() {
         return UfscCampus.OTHER.equals(center) ? building : center + " - " + building;
+    }
+
+    @Override
+    public boolean isNew() {
+        return isNew;
+    }
+
+    @Override
+    public void markAsOld() {
+        isNew = false;
     }
 
     public String getId() { return id; }

@@ -31,6 +31,7 @@ public class EventAllocationListener implements AllocationStatusListener {
             case AllocationStatus.APPROVED:
                 event.setStatus(EventStatus.ACTIVE);
                 notificationService.notifyAllocationApproved(allocation, event);
+                facadeDbRest.saveEvent(event);
                 return;
 
             case AllocationStatus.PENDING:
@@ -42,8 +43,8 @@ public class EventAllocationListener implements AllocationStatusListener {
                 if (allocation.getStatus() == AllocationStatus.CANCELED)
                     allocation.setRejectionReason("Conflito de horários com outro evento para o mesmo período e espaço.");
                 event.setStatus(EventStatus.NO_ALLOCATIONS);
-                facadeDbRest.saveEvent(event);
                 notificationService.notifyAllocationRefused(allocation, event);
+                facadeDbRest.saveEvent(event);
         }
     }
 }

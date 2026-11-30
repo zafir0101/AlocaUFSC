@@ -1,5 +1,6 @@
 package alocaufsc.domain.eventsystem;
 
+import alocaufsc.domain.entities.User;
 import alocaufsc.domain.notificationsystem.NotificationService;
 import alocaufsc.domain.notificationsystem.NotificationType;
 import alocaufsc.technicalservices.persistence.FacadeDbRest;
@@ -8,6 +9,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.NoSuchElementException;
 
 // cada lembrete é enviado uma vez só por evento.
 @Service
@@ -23,6 +25,7 @@ public class EventReminderService {
         this.notificationService = notificationService;
     }
 
+    // TODO: Refatorar essa parte
     @Scheduled(initialDelay = 5_000, fixedDelay = 600_000)
     public void sendReminders() {
         LocalDateTime now = LocalDateTime.now();
@@ -30,7 +33,9 @@ public class EventReminderService {
             if (event.getStatus() == EventStatus.ACTIVE) {
                 remindMissingVenue(event, now);
             } else if (event.getStatus() == EventStatus.SUSPENDED && !event.getPeriod().end().isAfter(now)) {
-                notificationService.notifyOnce(event.getCreator(), NotificationType.EVENT_SUSPENDED_PAST_DATE,
+                User creator = facadeDbRest.findUserById(event.getCreatorRef().getId())
+                        .orElseThrow(() -> new NoSuchElementException("Organizador inválido."));
+                notificationService.notifyOnce(creator, NotificationType.EVENT_SUSPENDED_PAST_DATE,
                         "Seu evento suspenso \"" + event.getTitle() + "\" já passou da data. "
                                 + "Edite a data para poder reativá-lo.", event.getId());
             }
@@ -38,6 +43,9 @@ public class EventReminderService {
     }
 
     private void remindMissingVenue(Event event, LocalDateTime now) {
+        User creator = facadeDbRest.findUserById(event.getCreatorRef().getId())
+                .orElseThrow(() -> new NoSuchElementException("Organizador inválido."));
+
         LocalDateTime start = event.getPeriod().start();
         if (!start.isAfter(now)) return;
 
@@ -50,10 +58,10 @@ public class EventReminderService {
         Duration untilStart = Duration.between(now, start);
 
         if (untilStart.compareTo(Duration.ofHours(24)) <= 0) {
-            notificationService.notifyOnce(event.getCreator(), NotificationType.NO_VENUE_EVENT_1_DAY,
+            notificationService.notifyOnce(creator, NotificationType.NO_VENUE_EVENT_1_DAY,
                     "Seu evento \"" + event.getTitle() + "\" começa em menos de 24 horas e " + situation, event.getId());
         } else if (untilStart.compareTo(Duration.ofDays(3)) <= 0) {
-            notificationService.notifyOnce(event.getCreator(), NotificationType.NO_VENUE_EVENT_3_DAYS,
+            notificationService.notifyOnce(creator, NotificationType.NO_VENUE_EVENT_3_DAYS,
                     "Seu evento \"" + event.getTitle() + "\" é em até 3 dias e " + situation, event.getId());
         }
     }

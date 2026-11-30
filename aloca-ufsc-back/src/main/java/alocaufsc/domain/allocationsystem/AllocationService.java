@@ -4,6 +4,7 @@ import alocaufsc.domain.entities.Entity;
 import alocaufsc.domain.entities.User;
 import alocaufsc.domain.eventsystem.Event;
 import alocaufsc.technicalservices.persistence.FacadeDbRest;
+import org.springframework.data.jdbc.core.mapping.AggregateReference;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -42,7 +43,7 @@ public class AllocationService {
     public List<Venue> searchAvailableVenues(User user, LocalDateTime start, LocalDateTime end) {
         ensureUser(user);
         validatePeriod(start, end);
-        return facadeDb.findAvailableVenues(start, end, null).stream()
+        return facadeDb.findAvailableVenues(start, end).stream()
                 .filter(v -> v.allows(user.getEntity()))
                 .sorted(Comparator.comparing(Venue::getCenter)
                         .thenComparing(Venue::getBuilding, String.CASE_INSENSITIVE_ORDER)
@@ -60,22 +61,23 @@ public class AllocationService {
         }
         validatePeriod(info.start(), info.end());
 
-        Event event = facadeDb.findEvent(info.eventId())
+        Event event = facadeDb.findEventById(info.eventId())
                 .orElseThrow(() -> new NoSuchElementException("Evento não encontrado."));
-        if (!event.getCreator().getId().equals(user.getId())) {
+        if (!event.getCreatorRef().getId().equals(user.getId())) {
             throw new SecurityException("Você só pode solicitar alocação para eventos criados por você.");
         }
         if (!event.isAllocatable()) {
             throw new IllegalArgumentException("Este evento não pode receber uma alocação no status atual.");
         }
 
-        Venue venue = requireAvailableVenue(user, info.venueId(), info.start(), info.end(), null);
+        Venue venue = requireAvailableVenue(user, info.venueId(), info.start(), info.end());
 
-        Allocation allocation = new Allocation(UUID.randomUUID().toString(), venue, user, info.start(), info.end(),
-                LocalDateTime.now());
+        Allocation allocation = new Allocation(UUID.randomUUID().toString(), AggregateReference.to(venue.getId()),
+                AggregateReference.to(user.getId()), info.start(), info.end(), LocalDateTime.now());
         facadeDb.saveAllocation(allocation);
 
-        event.setAllocation(allocation);
+        event.setAllocationRef(AggregateReference.to(allocation.getId()));
+        facadeDb.saveEvent(event);
 
         notifyObservers(allocation);
 
@@ -84,15 +86,18 @@ public class AllocationService {
 
     public synchronized void updateAllocation(User user, Allocation allocation, AllocationInfo allocationInfo) {
         ensureUser(user);
-        if (!allocation.getRequester().getId().equals(user.getId())) {
+
+        User requester = facadeDb.findUserById(allocation.getRequesterRef().getId())
+                .orElseThrow(() -> new NoSuchElementException("Requisitante não encontrado."));
+
+        if (!requester.getId().equals(user.getId())) {
             throw new SecurityException("Você só pode editar seus próprios pedidos de alocação.");
         }
         if (allocationInfo == null || allocationInfo.venueId() == null || allocationInfo.venueId().isBlank()) {
             throw new IllegalArgumentException("Selecione o espaço desejado.");
         }
 
-        boolean conflict = facadeDb.findAvailableVenues(allocationInfo.start(), allocationInfo.end(), null)
-                .stream().noneMatch(v -> v.getId().equals(allocation.getVenue().getId()));
+        boolean conflict = facadeDb.hasConflict(allocation.getVenueRef().getId(), allocation.getStart(), allocation.getEndTime());
         if (conflict) {
             allocation.setStatus(AllocationStatus.CANCELED);
             notifyObservers(allocation);
@@ -100,10 +105,10 @@ public class AllocationService {
         }
 
         allocation.setStatus(AllocationStatus.PENDING);
-        allocation.setReviewedBy(null);
+        allocation.setReviewerRef(null);
         allocation.setReviewedAt(null);
         allocation.setRejectionReason(null);
-        allocation.updateData(allocation.getVenue(), allocationInfo.start(), allocationInfo.end());
+        allocation.updateData(allocation.getVenueRef(), allocationInfo.start(), allocationInfo.end());
 
         facadeDb.saveAllocation(allocation);
         notifyObservers(allocation);
@@ -111,15 +116,19 @@ public class AllocationService {
 
     public List<Allocation> getMyAllocations(User user) {
         ensureUser(user);
-        return facadeDb.findAllocationsByRequester(user).stream()
+        return facadeDb.findAllocationsByRequester(user.getId()).stream()
                 .sorted(Comparator.comparing(Allocation::getCreatedAt).reversed())
                 .toList();
     }
 
     public Allocation getAllocation(User user, String id) {
         ensureUser(user);
+
         Allocation allocation = getAllocationEntity(id);
-        if (user.getEntity() != Entity.MANAGER && !allocation.getRequester().getId().equals(user.getId())) {
+        User requester = facadeDb.findUserById(allocation.getRequesterRef().getId())
+                .orElseThrow(() -> new NoSuchElementException("Requisitante não encontrado."));
+
+        if (user.getEntity() != Entity.MANAGER && !requester.getId().equals(user.getId())) {
             throw new SecurityException("Você não tem permissão para ver este pedido de alocação.");
         }
         return allocation;
@@ -138,18 +147,17 @@ public class AllocationService {
         Allocation allocation = getAllocationEntity(allocationId);
         ensurePending(allocation);
 
-        boolean conflict = facadeDb.findAvailableVenues(allocation.getStart(), allocation.getEnd(), allocationId)
-                .stream().noneMatch(v -> v.getId().equals(allocation.getVenue().getId()));
+        boolean conflict = facadeDb.hasConflict(allocation.getVenueRef().getId(), allocation.getStart(), allocation.getEndTime());
         if (conflict) {
             throw new IllegalStateException("Conflito de agenda: o espaço já está alocado neste período.");
         }
 
         allocation.setStatus(AllocationStatus.APPROVED);
-        allocation.setReviewedBy(admin);
+        allocation.setReviewerRef(AggregateReference.to(admin.getId()));
         allocation.setReviewedAt(LocalDateTime.now());
         allocation.setRejectionReason(null);
-
         facadeDb.saveAllocation(allocation);
+
         notifyObservers(allocation);
 
         return allocation;
@@ -163,7 +171,7 @@ public class AllocationService {
         ensurePending(allocation);
 
         allocation.setStatus(AllocationStatus.REJECTED);
-        allocation.setReviewedBy(admin);
+        allocation.setReviewerRef(AggregateReference.to(admin.getId()));
         allocation.setReviewedAt(LocalDateTime.now());
         allocation.setRejectionReason(reason == null || reason.isBlank() ? null : reason.trim());
 
@@ -174,13 +182,12 @@ public class AllocationService {
     }
 
     private Allocation getAllocationEntity(String id) {
-        return facadeDb.findAllocation(id)
+        return facadeDb.findAllocationById(id)
                 .orElseThrow(() -> new NoSuchElementException("Pedido de alocação não encontrado."));
     }
 
-    private Venue requireAvailableVenue(User user, String venueId, LocalDateTime start, LocalDateTime end,
-                                        String ignoreAllocationId) {
-        Venue venue = facadeDb.findAvailableVenues(start, end, ignoreAllocationId).stream()
+    private Venue requireAvailableVenue(User user, String venueId, LocalDateTime start, LocalDateTime end) {
+        Venue venue = facadeDb.findAvailableVenues(start, end).stream()
                 .filter(v -> v.getId().equals(venueId))
                 .findFirst()
                 .orElseThrow(() -> new IllegalArgumentException("O espaço selecionado não está disponível no período informado."));
@@ -207,7 +214,6 @@ public class AllocationService {
             throw new IllegalArgumentException("O período não pode começar no passado.");
         }
     }
-
 
     private void ensureUser(User user) {
         if (user == null) {

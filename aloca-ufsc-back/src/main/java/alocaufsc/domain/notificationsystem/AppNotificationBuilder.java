@@ -1,6 +1,8 @@
 package alocaufsc.domain.notificationsystem;
 
 import alocaufsc.domain.entities.User;
+import alocaufsc.domain.eventsystem.Event;
+import org.springframework.data.jdbc.core.mapping.AggregateReference;
 
 import java.time.LocalDateTime;
 
@@ -22,8 +24,8 @@ public class AppNotificationBuilder implements Builder {
     }
 
     @Override
-    public void setRecipient(User user) {
-        this.notification.setRecipient(user);
+    public void setRecipient(AggregateReference<User, String> user) {
+        this.notification.setRecipientRef(user);
     }
 
     @Override
@@ -37,8 +39,8 @@ public class AppNotificationBuilder implements Builder {
     }
 
     @Override
-    public void setEventId(String id) {
-        this.notification.setEventId(id);
+    public void setEventId(AggregateReference<Event, String> id) {
+        this.notification.setEventRef(id);
     }
 
     @Override
@@ -48,7 +50,7 @@ public class AppNotificationBuilder implements Builder {
 
     @Override
     public void setRead() {
-       this.notification.setRead(false);
+       this.notification.setIs_read(false);
     }
 
     public Notification getNotification() {

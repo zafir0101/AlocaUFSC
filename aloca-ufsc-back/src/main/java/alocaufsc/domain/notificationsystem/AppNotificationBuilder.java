@@ -6,54 +6,65 @@ import org.springframework.data.jdbc.core.mapping.AggregateReference;
 
 import java.time.LocalDateTime;
 
-public class AppNotificationBuilder implements Builder {
+/**
+ * Builder concreto: constrói notificações exibidas dentro da aplicação.
+ */
+public class AppNotificationBuilder implements NotificationBuilder {
     private Notification notification;
 
     AppNotificationBuilder() {
-       reset();
+        reset();
     }
 
     @Override
     public void reset() {
-       this.notification = new Notification();
+        this.notification = new Notification();
     }
 
     @Override
     public void setId(String id) {
-       this.notification.setId(id);
+        notification.setId(id);
     }
 
     @Override
     public void setRecipient(AggregateReference<User, String> user) {
-        this.notification.setRecipientRef(user);
+        notification.setRecipientRef(user);
     }
 
     @Override
     public void setType(NotificationType type) {
-        this.notification.setType(type);
+        notification.setType(type);
     }
 
     @Override
     public void setMessage(String message) {
-        this.notification.setMessage(message);
+        notification.setMessage(message);
     }
 
     @Override
-    public void setEventId(AggregateReference<Event, String> id) {
-        this.notification.setEventRef(id);
+    public void setEventId(AggregateReference<Event, String> eventId) {
+        notification.setEventRef(eventId);
     }
 
     @Override
-    public void setCreatedAt(LocalDateTime date) {
-        this.notification.setCreatedAt(date);
+    public void setCreatedAt(LocalDateTime createdAt) {
+        notification.setCreatedAt(createdAt);
     }
 
     @Override
-    public void setRead() {
-       this.notification.setIs_read(false);
+    public void setRead(boolean read) {
+        notification.setIs_read(read);
     }
 
-    public Notification getNotification() {
-        return notification;
+    @Override
+    public Notification build() {
+        if (notification.getId() == null || notification.getRecipientRef() == null
+                || notification.getType() == null || notification.getMessage() == null
+                || notification.getCreatedAt() == null) {
+            throw new IllegalStateException("Notificação incompleta: id, destinatário, tipo, mensagem e data são obrigatórios.");
+        }
+        Notification result = notification;
+        reset();
+        return result;
     }
 }

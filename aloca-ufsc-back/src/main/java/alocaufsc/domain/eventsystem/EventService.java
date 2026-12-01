@@ -82,15 +82,23 @@ public class EventService {
         event.setDescription(newInfoEvent.description());
         event.setPeriod(newInfoEvent.period());
 
-        if (!startChanged && !endChanged) return toDetails(facadeDbRest.saveEvent(event));
+        // Salva antes: o listener de alocação recarrega o evento do banco e altera o status.
+        facadeDbRest.saveEvent(event);
 
-        Allocation allocation = facadeDbRest.findAllocationById(event.getAllocationRef().getId())
-                .orElseThrow(() -> new NoSuchElementException("Esse evento não possui alocação registrada."));
-        AllocationInfo newAllocationInfo = new AllocationInfo(event.getId(), allocation.getVenueRef().getId(),
-                event.getPeriod().start(), event.getPeriod().end());
-        allocationService.updateAllocation(u, allocation, newAllocationInfo);
+        boolean hasLiveAllocation = event.getAllocationRef() != null
+                && (event.getStatus() == EventStatus.ACTIVE || event.getStatus() == EventStatus.PENDING);
 
-        return toDetails(facadeDbRest.saveEvent(event));
+        if ((startChanged || endChanged) && hasLiveAllocation) {
+            Allocation allocation = facadeDbRest.findAllocationById(event.getAllocationRef().getId())
+                    .orElseThrow(() -> new NoSuchElementException("Esse evento não possui alocação registrada."));
+            AllocationInfo newAllocationInfo = new AllocationInfo(event.getId(), allocation.getVenueRef().getId(),
+                    event.getPeriod().start(), event.getPeriod().end());
+            allocationService.updateAllocation(u, allocation, newAllocationInfo);
+        }
+
+        // Recarrega: o status pode ter sido alterado pelo listener (PENDING ou NO_ALLOCATIONS).
+        return toDetails(facadeDbRest.findEventById(eventId)
+                .orElseThrow(() -> new NoSuchElementException("Evento não encontrado.")));
     }
 
     public EventDetails suspendEvent(User u, String eventId) {

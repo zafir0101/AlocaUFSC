@@ -27,7 +27,7 @@ public class AllocationService {
     }
 
     public void addObserver(AllocationStatusListener observer) {
-       observers.add(observer);
+        observers.add(observer);
     }
 
     public void removeObserver(AllocationStatusListener observer) {
@@ -35,9 +35,9 @@ public class AllocationService {
     }
 
     public void notifyObservers(Allocation allocation) {
-       for (AllocationStatusListener observer : observers) {
-          observer.onAllocationStatusChanged(allocation);
-       }
+        for (AllocationStatusListener observer : observers) {
+            observer.onAllocationStatusChanged(allocation);
+        }
     }
 
     public List<Venue> searchAvailableVenues(User user, LocalDateTime start, LocalDateTime end) {
@@ -96,21 +96,27 @@ public class AllocationService {
         if (allocationInfo == null || allocationInfo.venueId() == null || allocationInfo.venueId().isBlank()) {
             throw new IllegalArgumentException("Selecione o espaço desejado.");
         }
-
-        boolean conflict = facadeDb.hasConflict(allocation.getVenueRef().getId(), allocation.getStart(), allocation.getEndTime());
-        if (conflict) {
-            allocation.setStatus(AllocationStatus.CANCELED);
-            notifyObservers(allocation);
-            return;
+        if (allocationInfo.start() == null || allocationInfo.end() == null
+                || !allocationInfo.end().isAfter(allocationInfo.start())) {
+            throw new IllegalArgumentException("O fim do período deve ser posterior ao início.");
         }
 
+        // Aplica o novo período e tira a alocação de APPROVED antes de checar conflito,
+        // para que ela não conflite com o próprio registro antigo.
+        allocation.updateData(allocation.getVenueRef(), allocationInfo.start(), allocationInfo.end());
         allocation.setStatus(AllocationStatus.PENDING);
         allocation.setReviewerRef(null);
         allocation.setReviewedAt(null);
         allocation.setRejectionReason(null);
-        allocation.updateData(allocation.getVenueRef(), allocationInfo.start(), allocationInfo.end());
-
         facadeDb.saveAllocation(allocation);
+
+        boolean conflict = facadeDb.hasConflict(allocation.getVenueRef().getId(), allocation.getStart(), allocation.getEndTime());
+        if (conflict) {
+            allocation.setStatus(AllocationStatus.CANCELED);
+            allocation.setRejectionReason("Conflito de horários com outro evento para o mesmo período e espaço.");
+            facadeDb.saveAllocation(allocation);
+        }
+
         notifyObservers(allocation);
     }
 
